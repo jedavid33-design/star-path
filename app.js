@@ -10,8 +10,62 @@ const STORAGE = {
 const $ = s => document.querySelector(s);
 const state = { data:null, items:[], index:0, watched:new Set() };
 
-function keyFor(item){
+function legacyKeyFor(item){
   return [item.show||"", item.episode||"", item.title||""].join("|").toLowerCase().replace(/\s+/g," ").trim();
+}
+const STAR_CARD_CURRENT="starpath.current-card.v1";
+const STAR_MOVIE_MIGRATED="starpath.movie-card-migration.v1";
+const STAR_MOVIE_BACKUP="starpath.movie-progress-backup.v1";
+const STAR_MOVIE_REVIEW="starpath.movie-progress-review.v1";
+function isBundledStarWars(){
+  return !IS_MARVEL && state.data && state.data.sourceNote!=="Imported master chronology";
+}
+// A stable row identity for this chronology, distinct from watch-once content identity.
+// Save the exact card even when a title is repeated elsewhere.
+function cardKeyFor(item){
+  return `star-card:${Number(item.position)}|${legacyKeyFor(item)}`;
+}
+function keyFor(item){
+  // Movie break rows (including resume-only cues) are independently tracked.
+  // Same-episode repeats, especially the optional Porgs! shortcut, remain watch-once.
+  return isBundledStarWars() && movieBreakFor(item) ? cardKeyFor(item) : legacyKeyFor(item);
+}
+function migrateMovieProgress(){
+  if(!isBundledStarWars() || localStorage.getItem(STAR_MOVIE_MIGRATED)) return;
+  const groups=new Map();
+  for(const item of state.items){
+    if(!movieBreakFor(item)) continue;
+    const key=legacyKeyFor(item);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(item);
+  }
+  const original=[...state.watched];
+  // Save the complete prior state before changing any watched flag. A repeated
+  // legacy title cannot establish which individual footage/cue was completed.
+  if(!localStorage.getItem(STAR_MOVIE_BACKUP)){
+    localStorage.setItem(STAR_MOVIE_BACKUP,JSON.stringify({
+      watched:original,
+      current:localStorage.getItem(STORAGE.current),
+      initialized:localStorage.getItem(STORAGE.initialized)
+    }));
+  }
+  const migrated=new Set(original);
+  const unresolved=[];
+  for(const [legacy,items] of groups){
+    if(!migrated.has(legacy)) continue;
+    migrated.delete(legacy);
+    if(items.length===1) migrated.add(cardKeyFor(items[0]));
+    else unresolved.push({legacy,positions:items.map(x=>x.position)});
+  }
+  // Retain a prior review record if this migration is interrupted and repeated.
+  const priorReview=localStorage.getItem(STAR_MOVIE_REVIEW);
+  if(unresolved.length && !priorReview) localStorage.setItem(STAR_MOVIE_REVIEW,JSON.stringify(unresolved));
+  localStorage.setItem(STORAGE.watched,JSON.stringify([...migrated]));
+  localStorage.setItem(STAR_MOVIE_MIGRATED,"1");
+  state.watched=migrated;
+}
+function movieReviewPending(){
+  return isBundledStarWars() && !!localStorage.getItem(STAR_MOVIE_REVIEW);
 }
 function esc(s=""){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 function toast(msg){
@@ -21,7 +75,12 @@ function toast(msg){
 function save(){
   localStorage.setItem(STORAGE.data, JSON.stringify(state.data));
   localStorage.setItem(STORAGE.watched, JSON.stringify([...state.watched]));
-  const cur=state.items[state.index]; if(cur) localStorage.setItem(STORAGE.current,keyFor(cur));
+  const cur=state.items[state.index];
+  if(cur){
+    // Keep the old bookmark field compatible; augment it with the exact row.
+    localStorage.setItem(STORAGE.current,legacyKeyFor(cur));
+    if(isBundledStarWars()) localStorage.setItem(STAR_CARD_CURRENT,cardKeyFor(cur));
+  }
 }
 function loadSaved(){
   try{ state.watched=new Set(JSON.parse(localStorage.getItem(STORAGE.watched)||"[]")); }
@@ -47,6 +106,14 @@ function migrateResistanceProgress(data){
   localStorage.setItem(marker,"1");
 }
 function findCurrentIndex(){
+  if(isBundledStarWars()){
+    const exact=localStorage.getItem(STAR_CARD_CURRENT);
+    const legacy=localStorage.getItem(STORAGE.current);
+    if(exact && legacy){
+      const i=state.items.findIndex(x=>cardKeyFor(x)===exact && legacyKeyFor(x)===legacy);
+      if(i>=0) return i;
+    }
+  }
   const explicit=Number(state.data?.currentPosition);
   if(explicit){
     const ei=state.items.findIndex(x=>Number(x.position)===explicit);
@@ -54,7 +121,7 @@ function findCurrentIndex(){
   }
   const saved=localStorage.getItem(STORAGE.current);
   if(saved){
-    const i=state.items.findIndex(x=>keyFor(x)===saved); if(i>=0) return i;
+    const i=state.items.findIndex(x=>legacyKeyFor(x)===saved || keyFor(x)===saved); if(i>=0) return i;
   }
   const m=state.data.currentMatch;
   if(m){
@@ -271,7 +338,7 @@ function renderMovieBreak(item){
       <div class="movie-break-time movie-start"><span>${begins?"START AT":"RESUME AT"}</span><strong>${begins?"Beginning":"~"+esc(guide.start)}</strong></div>
       <div class="movie-break-time ${guide.finish?"movie-finish":"movie-pause"}"><span>${guide.finish?"WATCH TO":guide.optional?"OPTIONAL PAUSE AT":"PAUSE AT"}</span><strong>${guide.finish?"End of movie":"~"+esc(guide.end)}</strong></div>
     </div>
-    ${guide.cue?`<div class="movie-break-cue">Same movie segment as #${guide.cue}. Tap Next to see the pause card; this is not an extra segment.</div>`:""}
+    ${guide.cue?`<div class="movie-break-cue">Same movie segment as #${guide.cue}. Tap Resume cue to record this navigation step (or Next if already checked); the following card tracks the footage separately.</div>`:""}
     ${guide.next?`<div class="movie-break-next"><span>${guide.optional?"IF NEEDED, WATCH NEXT":"WATCH NEXT"}</span>${esc(guide.next)}</div>`:""}
     ${guide.return?`<div class="movie-break-return">${esc(guide.return)}</div>`:""}
     ${guide.keepPlaying?'<div class="movie-break-return">Already watched Porgs! at #524? Just keep playing.</div>':""}
@@ -297,7 +364,7 @@ function render(){
   $("#watchedStamp").classList.toggle("hidden",!watched);
   const upcoming=isUpcoming(item);
   $("#watchedBtn").disabled=!!upcoming;
-  $("#watchedBtn").textContent=upcoming?"⏳ Upcoming":watched?"↶ Mark unwatched":"✓ Watched";
+  $("#watchedBtn").textContent=upcoming?"⏳ Upcoming":watched?"↶ Mark unwatched":movieBreakFor(item)?.cue?"✓ Resume cue":"✓ Watched";
   $("#prevBtn").disabled=state.index===0;
   $("#nextBtn").disabled=state.index===state.items.length-1;
   const wc=absoluteWatchedCount();
@@ -307,6 +374,7 @@ function render(){
   $("#sliceNote").textContent=state.items.length===masterTotal()
     ?(IS_MARVEL?"MCU progress stays separate from Star Wars. Saved on this device.":"Full chronology loaded. Progress is saved on this device.")
     : `Verified current slice loaded (${state.items[0]?.position||"?"}–${state.items.at(-1)?.position||"?"}). Import the corrected master list once to unlock the full timeline.`;
+  if(movieReviewPending()) $("#sliceNote").textContent+=" Older movie marks with repeated titles were preserved in your progress backup; review those movie cards individually.";
   save();
 }
 function go(i){ if(i<0||i>=state.items.length)return; state.index=i; render(); window.scrollTo({top:0,behavior:"smooth"}); }
@@ -412,6 +480,22 @@ function normalizeImported(data){
   };
 }
 function installData(data){
+  // Imported chronologies keep the original content-based tracking semantics.
+  // If switching from the bundled list, copy a movie title's old-format flag
+  // only when ALL rows sharing it were marked; retain exact flags for recovery.
+  if(isBundledStarWars()){
+    const groups=new Map();
+    for(const item of state.items){
+      if(!movieBreakFor(item)) continue;
+      const key=legacyKeyFor(item);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(item);
+    }
+    for(const [legacy,items] of groups){
+      if(items.every(item=>state.watched.has(cardKeyFor(item)))) state.watched.add(legacy);
+    }
+    localStorage.removeItem(STAR_CARD_CURRENT);
+  }
   state.data=normalizeImported(data);
   state.items=state.data.items.sort((a,b)=>a.position-b.position);
   applyInitialState();
@@ -430,13 +514,20 @@ async function importFile(file){
 function exportProgress(){
   const payload={
     format:"star-path-progress",
-    version:1,
+    version:isBundledStarWars()?2:1,
     exportedAt:new Date().toISOString(),
     current:state.items[state.index]||null,
     watched:[...state.watched],
     timelineName:state.data.name,
     masterTotal:masterTotal()
   };
+  if(isBundledStarWars()){
+    payload.currentCardKey=cardKeyFor(state.items[state.index]);
+    const backup=localStorage.getItem(STAR_MOVIE_BACKUP);
+    const review=localStorage.getItem(STAR_MOVIE_REVIEW);
+    if(backup)payload.legacyMovieProgressBackup=JSON.parse(backup);
+    if(review)payload.legacyMovieReview=JSON.parse(review);
+  }
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="star-path-progress.json"; a.click(); URL.revokeObjectURL(a.href);
   toast("Progress backup exported");
@@ -457,7 +548,7 @@ async function init(){
     document.body.innerHTML = '<main class="app-shell"><section class="watch-card"><div><div class="eyebrow">STAR PATH</div><h2>Timeline could not load</h2><p style="color:#b7b3ca;line-height:1.5">Open Star Path from its hosted site so the chronology file can load.</p></div></section></main>';
     return;
   }
-  state.data=data; state.items=data.items||[]; if(!imported) migrateResistanceProgress(data); applyInitialState(); state.index=findCurrentIndex(); render();
+  state.data=data; state.items=data.items||[]; if(!imported){ migrateResistanceProgress(data); migrateMovieProgress(); } applyInitialState(); state.index=findCurrentIndex(); render();
 
   $("#prevBtn").onclick=()=>go(state.index-1);
   $("#nextBtn").onclick=()=>go(state.index+1);
@@ -483,6 +574,10 @@ async function init(){
       state.index=findCurrentIndex();
     }else{
       // A deliberate reset must not reapply the historical watched baseline.
+      if(isBundledStarWars()){
+        localStorage.removeItem(STAR_CARD_CURRENT);
+        localStorage.removeItem(STAR_MOVIE_REVIEW);
+      }
       localStorage.setItem(STORAGE.initialized,"1");
       state.index=0;
     }
