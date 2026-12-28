@@ -113,6 +113,171 @@ function isUpcoming(item){
   if(item.releaseDate) return new Date(item.releaseDate+"T23:59:59-04:00").getTime() > Date.now();
   return false;
 }
+// Presentation only: the existing bundled cut points, titles, and watch keys stay intact.
+const MOVIE_BREAKS = {
+  "427": {
+    "start": "Beginning",
+    "end": "01:00:56",
+    "next": "#428 · The Path Ahead",
+    "return": "#429 · Resume at 01:00:56",
+    "title": "Episode V: The Empire Strikes Back"
+  },
+  "429": {
+    "start": "01:00:56",
+    "finish": true,
+    "title": "Resume The Empire Strikes Back"
+  },
+  "431": {
+    "start": "Beginning",
+    "end": "01:06:18",
+    "next": "#432 · Ewok Escape",
+    "return": "#433 · Resume at 01:06:18",
+    "title": "Episode VI: Return of the Jedi"
+  },
+  "433": {
+    "start": "01:06:18",
+    "finish": true,
+    "title": "Resume Return of the Jedi"
+  },
+  "507": {
+    "start": "Beginning",
+    "end": "00:16:43",
+    "next": "#508–509 · Sands of Jakku, BB-8 Bandits",
+    "return": "#510 · Resume at 00:16:43",
+    "title": "Episode VII: The Force Awakens"
+  },
+  "510": {
+    "start": "00:16:43",
+    "end": "00:49:20",
+    "cue": 511,
+    "next": "#512 · Tracker Trouble",
+    "return": "#513 · Resume at 00:49:20",
+    "title": "Resume The Force Awakens"
+  },
+  "511": {
+    "start": "00:16:43",
+    "end": "00:49:20",
+    "next": "#512 · Tracker Trouble",
+    "return": "#513 · Resume at 00:49:20",
+    "title": "Episode VII: The Force Awakens"
+  },
+  "513": {
+    "start": "00:49:20",
+    "end": "01:10:50–01:11:05",
+    "next": "#514–515 · Resistance S1E20–21",
+    "return": "#516 · Resume at the same point",
+    "title": "Resume The Force Awakens"
+  },
+  "516": {
+    "start": "01:10:50–01:11:05",
+    "end": "01:20:55",
+    "next": "#517 · Resistance S2E1",
+    "return": "#518 · Resume at 01:20:55",
+    "title": "The Force Awakens — Resistance crossover continuation"
+  },
+  "518": {
+    "start": "01:20:55",
+    "end": "01:42:55",
+    "cue": 519,
+    "next": "#520 · Perilous Pursuit",
+    "return": "#521 · Resume at 01:42:55",
+    "title": "The Force Awakens — resume after Resistance S2E1"
+  },
+  "519": {
+    "start": "01:20:55",
+    "end": "01:42:55",
+    "next": "#520 · Perilous Pursuit",
+    "return": "#521 · Resume at 01:42:55",
+    "title": "Episode VII: The Force Awakens"
+  },
+  "521": {
+    "start": "01:42:55",
+    "finish": true,
+    "title": "Resume The Force Awakens"
+  },
+  "522": {
+    "start": "Beginning",
+    "end": "00:51:40",
+    "next": "#523–524 · Porg Problems and Porgs!",
+    "return": "#525 · Resume at 00:51:40",
+    "title": "Episode VIII: The Last Jedi"
+  },
+  "525": {
+    "start": "00:51:40",
+    "end": "00:54:03",
+    "cue": 526,
+    "next": "#527 · Shuttle Shock",
+    "return": "#528 · Resume at 00:54:03–00:54:04",
+    "title": "Resume The Last Jedi"
+  },
+  "526": {
+    "start": "00:51:40",
+    "end": "00:54:03",
+    "next": "#527 · Shuttle Shock",
+    "return": "#528 · Resume at 00:54:03–00:54:04",
+    "title": "Episode VIII: The Last Jedi"
+  },
+  "528": {
+    "start": "00:54:03–00:54:04",
+    "end": "00:57:37",
+    "cue": 529,
+    "optional": true,
+    "next": "#530 · Porgs! (only if not watched at #524)",
+    "return": "#531 · Otherwise keep playing",
+    "title": "Resume The Last Jedi"
+  },
+  "529": {
+    "start": "00:54:03–00:54:04",
+    "end": "00:57:37",
+    "optional": true,
+    "next": "#530 · Porgs! (only if not watched at #524)",
+    "return": "#531 · Otherwise keep playing",
+    "title": "Episode VIII: The Last Jedi"
+  },
+  "531": {
+    "start": "00:57:37–00:57:38",
+    "finish": true,
+    "keepPlaying": true,
+    "title": "Resume The Last Jedi"
+  }
+};
+function movieBreakFor(item){
+  if(IS_MARVEL || state.data?.sourceNote==="Imported master chronology" || item.show!=="Movie") return null;
+  const guide=MOVIE_BREAKS[item.position];
+  return guide?.title===item.title ? guide : null;
+}
+function movieBreakSummary(guide){
+  if(!guide) return "";
+  const start=guide.start==="Beginning"?"START: Beginning":`RESUME: ~${guide.start}`;
+  const end=guide.finish?"FINISH MOVIE":`${guide.optional?"OPTIONAL PAUSE":"PAUSE"}: ~${guide.end}`;
+  return `${start} · ${end}`;
+}
+function renderMovieBreak(item){
+  const guide=movieBreakFor(item), card=$("#card"), notes=$("#instructionBox");
+  let panel=$("#movieBreakGuide");
+  card.classList.toggle("has-movie-break",!!guide);
+  if(!guide){ if(panel)panel.classList.add("hidden"); return; }
+  if(!panel){
+    panel=document.createElement("div");
+    panel.id="movieBreakGuide";
+    panel.className="movie-break-guide";
+    notes.before(panel);
+  }
+  panel.classList.remove("hidden");
+  const begins=guide.start==="Beginning";
+  panel.innerHTML=`
+    <div class="movie-break-heading">${guide.cue?"RESUME CUE":guide.finish?"FINAL MOVIE SEGMENT":"MID-MOVIE BREAK"}</div>
+    <div class="movie-break-times">
+      <div class="movie-break-time movie-start"><span>${begins?"START AT":"RESUME AT"}</span><strong>${begins?"Beginning":"~"+esc(guide.start)}</strong></div>
+      <div class="movie-break-time ${guide.finish?"movie-finish":"movie-pause"}"><span>${guide.finish?"WATCH TO":guide.optional?"OPTIONAL PAUSE AT":"PAUSE AT"}</span><strong>${guide.finish?"End of movie":"~"+esc(guide.end)}</strong></div>
+    </div>
+    ${guide.cue?`<div class="movie-break-cue">Same movie segment as #${guide.cue}. Tap Next to see the pause card; this is not an extra segment.</div>`:""}
+    ${guide.next?`<div class="movie-break-next"><span>${guide.optional?"IF NEEDED, WATCH NEXT":"WATCH NEXT"}</span>${esc(guide.next)}</div>`:""}
+    ${guide.return?`<div class="movie-break-return">${esc(guide.return)}</div>`:""}
+    ${guide.keepPlaying?'<div class="movie-break-return">Already watched Porgs! at #524? Just keep playing.</div>':""}
+    <div class="movie-break-small">Times are approximate. Use the scene cue below if your player differs.</div>`;
+}
+
 function render(){
   const item=state.items[state.index];
   if(!item) return;
@@ -128,6 +293,7 @@ function render(){
     $("#instructions").textContent=item.instructions;
     $("#instructionBox").classList.remove("hidden");
   } else $("#instructionBox").classList.add("hidden");
+  renderMovieBreak(item);
   $("#watchedStamp").classList.toggle("hidden",!watched);
   const upcoming=isUpcoming(item);
   $("#watchedBtn").disabled=!!upcoming;
@@ -168,7 +334,7 @@ function renderTimeline(filter=""){
     const done=state.watched.has(keyFor(item));
     b.innerHTML=`<span class="timeline-number">${esc(item.position||i+1)}</span>
       <span><div class="timeline-title">${esc(item.show)}${item.episode?` · ${esc(item.episode)}`:""}</div>
-      <div class="timeline-meta">${esc(item.title||"")}</div><div class="timeline-meta">${esc(item.timing||estimatedChronology(item))}</div></span>
+      <div class="timeline-meta">${esc(item.title||"")}</div><div class="timeline-meta">${esc(item.timing||estimatedChronology(item))}</div>${movieBreakFor(item)?`<div class="timeline-movie-break">${esc(movieBreakSummary(movieBreakFor(item)))}</div>`:""}</span>
       <span class="timeline-check">${done?"✓":""}</span>`;
     b.onclick=()=>{ $("#timelineDialog").close(); go(i); };
     list.appendChild(b);
