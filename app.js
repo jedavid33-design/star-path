@@ -307,7 +307,22 @@ async function init(){
   $("#pasteBtn").onclick=()=>{ $("#toolsDialog").close(); $("#pasteDialog").showModal(); };
   $("#parsePasteBtn").onclick=()=>{ try{ const items=parseMasterText($("#pasteArea").value); if(!items.length)throw new Error("No numbered items found"); installData({items}); $("#pasteDialog").close(); }catch(err){ toast(err.message); } };
   $("#exportBtn").onclick=exportProgress;
-  $("#resetBtn").onclick=()=>{ if(confirm(IS_MARVEL?"Clear Marvel watched progress and return to the beginning?":"Clear watched progress and return to The Foundling?")){ state.watched=new Set(); localStorage.removeItem(STORAGE.current); localStorage.removeItem(STORAGE.initialized); applyInitialState(); state.index=findCurrentIndex(); render(); toast("Progress reset"); } };
+  $("#resetBtn").onclick=()=>{
+    if(!confirm(IS_MARVEL?"Clear Marvel watched progress and return to the beginning?":"Clear all Star Wars watched progress and start at item 1? Marvel progress will not change.")) return;
+    state.watched=new Set();
+    localStorage.removeItem(STORAGE.current);
+    if(IS_MARVEL){
+      localStorage.removeItem(STORAGE.initialized);
+      applyInitialState();
+      state.index=findCurrentIndex();
+    }else{
+      // A deliberate reset must not reapply the historical watched baseline.
+      localStorage.setItem(STORAGE.initialized,"1");
+      state.index=0;
+    }
+    render();
+    toast("Progress reset");
+  };
   document.querySelectorAll("dialog").forEach(d=>d.addEventListener("click",e=>{ if(e.target===d)d.close(); }));
   if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
