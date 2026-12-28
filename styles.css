@@ -110,3 +110,23 @@ html[data-universe="marvel"]{--opal1:#ffd2bb;--opal2:#e4c6ff;--opal3:#b5eefa}
 html[data-universe="marvel"] .watch-card::before{background:radial-gradient(circle,#ffbcb5,transparent 67%)}
 .watch-card h2{overflow-wrap:anywhere}
 @media(max-width:380px){.universe-choice{font-size:.8rem;padding:11px 5px}}
+
+/* Star Wars mid-movie instructions; no change to normal or MCU cards. */
+.watch-card.has-movie-break{padding-top:76px;padding-bottom:42px;justify-content:flex-start}
+.has-movie-break #episode:empty{margin-top:0}
+.has-movie-break .instructions{margin-top:12px}
+.movie-break-guide{margin-top:20px;padding:14px;border:1px solid rgba(255,208,128,.45);border-radius:17px;background:rgba(255,208,128,.065);line-height:1.4}
+.movie-break-heading{color:#ffe0a7;font-size:.78rem;font-weight:850;letter-spacing:.12em;margin-bottom:10px}
+.movie-break-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.movie-break-time{padding:11px 9px;border-radius:12px;background:rgba(255,255,255,.055);border:1px solid var(--line)}
+.movie-break-time span,.movie-break-next span{display:block;font-size:.68rem;font-weight:850;letter-spacing:.09em;line-height:1.25;margin-bottom:5px}
+.movie-break-time strong{display:block;font-size:clamp(1.06rem,4.2vw,1.55rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;font-weight:800}
+.movie-start,.movie-finish{color:#bdf6cf;border-color:rgba(189,246,207,.35)}
+.movie-pause{color:#ffe0a7;background:rgba(255,208,128,.10);border-color:rgba(255,208,128,.5)}
+.movie-break-next{border-top:1px solid var(--line);margin-top:12px;padding-top:11px;font-weight:700}
+.movie-break-next span{color:#ffe0a7}
+.movie-break-return{margin-top:5px;color:#bdf6cf;font-size:.9rem}
+.movie-break-cue{margin-top:10px;font-weight:650;font-size:.86rem;color:var(--text)}
+.movie-break-small{margin-top:10px;font-size:.75rem;color:var(--muted)}
+.timeline-movie-break{margin-top:5px;color:#ffe0a7;font-size:.76rem;font-weight:750;line-height:1.35}
+@media(max-width:380px){.movie-break-times{grid-template-columns:1fr}.watch-card.has-movie-break{padding-top:80px}}
